@@ -34,6 +34,15 @@ func params():
 	return d.params() if d != null else null
 
 
+## 内容包加载错误 (ContentDB.errors 的快照); Mod 包管理面板显示启动错误
+func errors() -> Array:
+	var d := _db()
+	if d == null:
+		return []
+	var e = d.errors
+	return e.duplicate() if e is Array else []
+
+
 func is_hero(unit_id: int) -> bool:
 	var d := _db()
 	return d != null and d.is_hero(unit_id)

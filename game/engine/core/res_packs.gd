@@ -30,6 +30,7 @@ const ANDROID_PACKAGE := "com.tdj.swordmanhd"
 ## iOS: .app 里的 bundled/ 目录。整包里的包先挂, 之后外部目录 (adb push / 文件 App 放的) 里同名的包照旧覆盖它们。
 const BUNDLE_DIR := "bundled"
 const BUNDLE_MANIFEST := "manifest.json"
+const PckPaths = preload("res://engine/content/pck_paths.gd")
 
 var _mounted := {}  # 包名 -> 文件路径
 var _failed := []   # 存在但挂载失败的包路径 (诊断用)
@@ -56,8 +57,42 @@ func _enter_tree() -> void:
 		mods.sort()
 		for f in mods:
 			_mount("mod/" + String(f).get_basename(), dir.path_join(MOD_DIR).path_join(f))
+	for e in installed_pack_files():
+		_mount(String(e["name"]), String(e["path"]))
 	if not _mounted.is_empty():
 		print("ResPacks: 已挂载 ", ", ".join(_mounted.keys()), " (", dir, ")")
+
+
+## 已启用内容包内 packs/*.pck: 按挂载名 (mod/<id>__<文件名>) 字典序返回。
+## 只挂 settings.json "mods" 里的包; 市场/导入的 pck 路径黑名单在这里兜底检查。
+static func installed_pack_files(content_root := "user://content", settings_path := "user://settings.json") -> Array:
+	var raw := FileAccess.get_file_as_string(settings_path)
+	var j = JSON.parse_string(raw) if raw != "" else null
+	if not j is Dictionary:
+		return []
+	var ids = j.get("mods", [])
+	if not ids is Array:
+		return []
+	var out: Array = []
+	for v in ids:
+		if not v is String or String(v) == "":
+			continue
+		var id := String(v)
+		if id.contains("/") or id.contains(".."):
+			continue
+		var dir := content_root.path_join(id).path_join("packs")
+		var da := DirAccess.open(dir)
+		if da == null:
+			continue
+		var files := Array(da.get_files()).filter(func(f): return String(f).to_lower().ends_with(".pck"))
+		files.sort()
+		for f in files:
+			var p := dir.path_join(String(f))
+			if PckPaths.check(p) != "":
+				continue
+			out.append({"name": "mod/%s__%s" % [id, String(f).get_basename()], "path": p})
+	out.sort_custom(func(a, b): return String(a["name"]) < String(b["name"]))
+	return out
 
 
 ## 整包所在目录: Android = res://bundled (APK 的 assets); iOS = .app 里的 bundled/; 其他平台没有整包返回 ""

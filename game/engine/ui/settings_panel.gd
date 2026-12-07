@@ -343,6 +343,9 @@ func _activate(key: String) -> void:
 		"save_loc":
 			sub = SaveLocationPanel.new()
 			sub.router = router
+		"mods":
+			sub = ModPanel.new()
+			sub.router = router
 		_:
 			if sub == null:
 				return

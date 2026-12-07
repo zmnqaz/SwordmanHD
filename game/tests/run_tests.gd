@@ -153,7 +153,7 @@ func _run() -> void:
 
 
 ## 测试要放进 user://content 才能被 ContentDB 找到的内容包 (ContentDB.SEARCH_DIRS 固定含 user://content); 只认这份名单, 不按前缀猜 (别删玩家自己的 mod)
-const TEST_CONTENT_PACKS := ["loc_test", "loc_test_b", "test_mod_a", "test_mod_b", "test_mod_missing", "test_start_a", "compat_need_new_engine"]
+const TEST_CONTENT_PACKS := ["loc_test", "loc_test_b", "test_mod_a", "test_mod_b", "test_mod_missing", "test_start_a", "compat_need_new_engine", "test_mkt_load"]
 
 
 ## 测试文件沙盒收尾: 删掉本进程的 user://_test_<pid>/, 以及已经不在运行的进程留下的 (崩溃 / 被杀的那次); 再删测试内容包

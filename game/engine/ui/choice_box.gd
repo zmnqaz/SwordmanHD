@@ -59,7 +59,8 @@ func _ready() -> void:
 
 ## default_yes: 初始选项 (系统类确认框默认「是」, 丢弃/出发/回标题默认「否」, 4.4)
 ## face/expr/side: 头像 (同对话框; 宝箱「發現了寶箱」带开箱者头像)
-func ask(question: String, yes: String, no: String, default_yes := true, face := -1, expr := 0, side := 0) -> bool:
+## overlay: 作为模态浮层入栈 (模态面板弹的确认框必须置顶——非 overlay 的 push 会把自己插到浮层下面, 永远收不到输入)
+func ask(question: String, yes: String, no: String, default_yes := true, face := -1, expr := 0, side := 0, overlay := false) -> bool:
 	var has_face := UiMsgBox.place_face(_face, _face_anchor, face, expr, side)
 	var tr := UiMsgBox.text_rect(has_face, side)  # 问句起点同对话框
 	var indent := UiLayout.pos("choice.option")  # 选项: 图标格 (13) + 间隙 4, 每行 13 (有无头像相同)
@@ -79,7 +80,7 @@ func ask(question: String, yes: String, no: String, default_yes := true, face :=
 		await get_tree().create_timer(0.3).timeout
 		visible = false
 		return _scripted_answer()
-	InputRouter.push(self)
+	InputRouter.push(self, overlay)
 	var r: bool = await chosen
 	InputRouter.pop(self)
 	visible = false
