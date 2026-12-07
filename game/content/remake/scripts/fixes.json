@@ -3,7 +3,7 @@
  "_comment": "原版剧情脚本修正表 (docs/内容格式.md §7.1): tdj 包的 .evs 由玩家的原版生成, 不改它; 这里列出复刻要修的原版剧情 bug, 引擎编译前对源文本应用。每条对应的一个 D 号。",
  "fixes": [
   {
-   "id": "",
+   "id": "D412",
    "script": "stage_08.evs",
    "event": 1,
    "remove": "set_var var=11 value=1",
