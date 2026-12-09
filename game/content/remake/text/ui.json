@@ -362,7 +362,7 @@
 	"settings.bag_sort.same": "已是顺序",
 	"settings.bag_sort.busy": "先关掉菜单",
 	"modpanel.title": "Mod包管理",
-	"modpanel.hint": "确认=启停/导入　查看=卸载　左右=调序",
+	"modpanel.hint": "确认=启停/导入　查看(F)=卸载　左右=调序",
 	"modpanel.import": "从本地导入 Mod（zip）",
 	"modpanel.import.hint": "选择手机里的 zip；安装后重启游戏生效。",
 	"modpanel.import.bad": "无法读取这个 zip 文件。",

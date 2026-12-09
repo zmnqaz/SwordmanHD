@@ -28,6 +28,9 @@ var _icon_frames: Array = []   # [[起, 止), ...] 是 / 否 (布局表 choice.o
 
 func _ready() -> void:
 	layer = 52
+	var parent := get_parent()
+	if parent is CanvasLayer:   # 模态面板 (SettingsPanel/ModPanel) 也是 CanvasLayer; 自己的 layer 必须压在它上面
+		layer = maxi(layer, int((parent as CanvasLayer).layer) + 1)
 	ScreenLayout.bind_layer(self, UiLayout.anchor("choice.box", ScreenLayout.Anchor.BOTTOM))  # 卷轴贴底, 水平居中
 	_root = Node2D.new()
 	_root.scale = Vector2.ONE * Assets.SCALE
