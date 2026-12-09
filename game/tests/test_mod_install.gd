@@ -296,7 +296,7 @@ func test_installed_rows_marks():
 	check(not plain.is_empty() and not plain["enabled"], "未启用的行")
 
 
-func test_installed_rows_main_chain_and_shadowed():
+func test_installed_rows_hides_builtin_packs():
 	var b := tmp_dir("rows/builtin")
 	DirAccess.make_dir_recursive_absolute(b)
 	var cf := FileAccess.open(b.path_join("content.json"), FileAccess.WRITE)
@@ -305,20 +305,34 @@ func test_installed_rows_main_chain_and_shadowed():
 	_pack_at(b, "fake_remake", {"base": ["fake_tdj"]})
 	_pack_at(b, "fake_tdj")
 	_pack_at(b, "extra")
-	var rows := ModPanel.installed_rows("user://no_such", b, ["extra"])
+	eq(ModPanel.installed_rows("user://no_such", b, ["extra"]).size(), 0, "内置包不列进面板")
+	var user := tmp_dir("rows/user")
+	_pack_at(user, "goodmod")
+	_pack_at(user, "extra")   # 与内置同名: 被遮蔽
+	var rows := ModPanel.installed_rows(user, b, ["goodmod"])
+	eq(rows.size(), 2, "只列 user://content 里的包")
+	eq(rows[0]["id"], "goodmod", "启用的排第一")
+	check(bool(rows[0]["enabled"]) and not bool(rows[0]["shadowed"]), "普通玩家包可启停")
 	var by_id := {}
 	for r in rows:
 		by_id[r["id"]] = r
-	check(bool(by_id["fake_remake"]["main"]) and bool(by_id["fake_tdj"]["main"]), "主包链标记")
-	check(bool(by_id["extra"]["builtin"]) and not bool(by_id["extra"]["main"]), "内置叠加包可操作")
-	var user := tmp_dir("rows/user")
-	_pack_at(user, "extra")   # 与内置同名: 被遮蔽
-	var rows2 := ModPanel.installed_rows(user, b, [])
-	var shadow: Dictionary = {}
-	for r in rows2:
-		if r["id"] == "extra":
-			shadow = r
-	check(not shadow.is_empty() and bool(shadow["shadowed"]) and not bool(shadow["builtin"]), "user 包被内置遮蔽")
+	check(bool(by_id["extra"]["shadowed"]), "user 包被内置同名遮蔽")
+
+
+func test_move_keeps_hidden_builtin_ids():
+	var user := tmp_dir("rows/move")
+	_pack_at(user, "aaa")
+	_pack_at(user, "bbb")
+	var sp := _settings("rows/move_settings.json", SaveFile.stamp({"mods": ["hidden_builtin", "aaa", "bbb"]}, "settings"))
+	var mp := ModPanel.new()
+	mp.settings_path = sp
+	mp.content_root = user
+	mp._refresh_installed()
+	mp._rebuild()
+	mp._sel = 0   # aaa
+	mp._move(1)
+	eq(ModStore.enabled_ids(sp), ["hidden_builtin", "bbb", "aaa"], "调序不丢没列出的内置 id")
+	mp.free()
 
 
 ## 设定主菜单「Mod包管理」→ 打开 ModPanel → 取消回到设定
@@ -368,8 +382,8 @@ func test_modpanel_strings_complete():
 	var d: Dictionary = ContentDB._read_json_file("res://content/remake/text/ui.json")
 	for k in ["modpanel.title", "modpanel.hint", "modpanel.import", "modpanel.import.hint", "modpanel.import.bad",
 			"modpanel.importing", "modpanel.done", "modpanel.needs_restart", "modpanel.confirm.uninstall",
-			"modpanel.row.on", "modpanel.row.off", "modpanel.tag.builtin", "modpanel.tag.main", "modpanel.tag.shadowed",
-			"modpanel.tag.manual", "modpanel.err.open", "modpanel.err.entry", "modpanel.err.limit",
+			"modpanel.row.on", "modpanel.row.off", "modpanel.tag.manual", "modpanel.tag.shadowed",
+			"modpanel.err.open", "modpanel.err.entry", "modpanel.err.limit",
 			"modpanel.err.manifest", "modpanel.err.format", "modpanel.err.id", "modpanel.err.version",
 			"modpanel.err.builtin", "modpanel.err.disk", "modpanel.err.pck",
 			"settings.mods.label", "settings.mods.value", "settings.mods.desc"]:

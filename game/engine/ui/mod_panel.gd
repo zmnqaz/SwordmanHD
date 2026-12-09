@@ -10,22 +10,18 @@ extends SettingsPanel
 const VALUE_SHIFT := 36.0
 
 
-## 已安装行 (已启用的按 enabled 顺序在前, 其余按 id 排序)。
-## 行: {"id", "name", "version", "dir", "builtin" (res:// 的包), "main" (主包链, 只读),
-##       "enabled", "shadowed" (user:// 包与内置同名)}
+## 已安装行 (只列 user://content 里的玩家 Mod; 内置包不列出、不可启停; 已启用的按 enabled 顺序在前, 其余按 id 排序)。
+## 行: {"id", "name", "version", "dir", "shadowed" (user:// 包与内置同名, 被遮蔽), "enabled"}
 static func installed_rows(content_root := "user://content", builtin_root := "res://content", enabled: Array = []) -> Array:
-	var builtin: Dictionary = {}   # id -> manifest
+	var builtin: Dictionary = {}   # 内置包 id (只用于标记被遮蔽的玩家包; 内置包本身不进列表)
 	for id in _pack_ids(builtin_root):
-		builtin[id] = _manifest_of(builtin_root.path_join(id))
-	var chain := _main_chain(builtin_root, builtin)
+		builtin[id] = true
 	var user: Dictionary = {}   # id -> manifest (被内置同名遮蔽的也列, 行上标 shadowed)
 	for id in _pack_ids(content_root):
 		user[id] = _manifest_of(content_root.path_join(id))
 	var by_id: Dictionary = {}
-	for id in builtin.keys():
-		by_id[id] = _row(id, builtin_root, builtin[id], true, builtin, chain, enabled)
-	for id in user.keys():   # 同 id 时 user 行覆盖内置行 (行上标 shadowed, 见设计 §6)
-		by_id[id] = _row(id, content_root, user[id], false, builtin, chain, enabled)
+	for id in user.keys():
+		by_id[id] = _row(id, content_root, user[id], builtin, enabled)
 	var out: Array = []
 	for id in enabled:   # 启用顺序在前 (顺序 = 加载顺序)
 		if String(id) in by_id and not out.has(by_id[String(id)]):
@@ -38,40 +34,15 @@ static func installed_rows(content_root := "user://content", builtin_root := "re
 	return out
 
 
-static func _row(id: String, root: String, m: Dictionary, is_builtin: bool, builtin: Dictionary, chain: Dictionary, enabled: Array) -> Dictionary:
+static func _row(id: String, root: String, m: Dictionary, builtin: Dictionary, enabled: Array) -> Dictionary:
 	return {
 		"id": id,
 		"name": String(m.get("name", id)) if String(m.get("name", "")) != "" else id,
 		"version": String(m.get("version", "")),
 		"dir": root.path_join(id),
-		"builtin": is_builtin,
-		"main": chain.has(id),
+		"shadowed": builtin.has(id),
 		"enabled": enabled.has(id),
-		"shadowed": builtin.has(id) and not is_builtin,
 	}
-
-
-## 主包链: content.json 的 "main" 按 base 递归闭包 (没有 content.json 时 = 没有 base 的第一个包, 同 ContentDB.default_main)
-static func _main_chain(builtin_root: String, builtin: Dictionary) -> Dictionary:
-	var c = _read_json(builtin_root.path_join("content.json"))
-	var main := String(c.get("main", "")) if c is Dictionary else ""
-	if main == "" and not builtin.is_empty():
-		var ids: Array = builtin.keys()
-		ids.sort()
-		for id in ids:
-			if (builtin[id].get("base", []) as Array).is_empty():
-				main = String(id)
-				break
-	var out := {}
-	var stack: Array = [main] if main != "" else []
-	while not stack.is_empty():
-		var id := String(stack.pop_back())
-		if id == "" or out.has(id) or not builtin.has(id):
-			continue
-		out[id] = true
-		for b in builtin[id].get("base", []):
-			stack.append(String(b))
-	return out
 
 
 ## 本地 zip 导入: 安装到 content_root, 成功后默认启用 (已在启用表则保持原顺序)。
@@ -190,10 +161,8 @@ func _confirm_entry() -> void:
 	match e["kind"]:
 		"pack":
 			var r: Dictionary = e["row"]
-			if bool(r["main"]):
-				return   # 主包链只读, 说明栏解释
 			if bool(r["shadowed"]):
-				return
+				return   # 被内置包遮蔽, 说明栏解释
 			_sel_row_id = String(r["id"])
 			if ModStore.toggle(String(r["id"]), settings_path):
 				_changed = true
@@ -223,13 +192,18 @@ func _move(d: int) -> void:   # 已装页左右: 相邻交换加载顺序 (仅�
 	var r: Dictionary = e["row"]
 	if not bool(r["enabled"]):
 		return
-	var ids: Array = []
+	var vis: Array = []   # 可见的已启用行 (内置包不列出, 但启用表里可能还有它们的 id)
 	for x in _installed:
 		if bool(x["enabled"]):
-			ids.append(x["id"])
+			vis.append(String(x["id"]))
+	var v := vis.find(String(r["id"]))
+	var w := v + d
+	if v < 0 or w < 0 or w >= vis.size():
+		return
+	var ids: Array = ModStore.enabled_ids(settings_path)   # 在完整启用表上交换, 不丢未列出的 id
 	var i := ids.find(String(r["id"]))
-	var j := i + d
-	if i < 0 or j < 0 or j >= ids.size():
+	var j := ids.find(String(vis[w]))
+	if i < 0 or j < 0:
 		return
 	var t = ids[i]
 	ids[i] = ids[j]
@@ -242,8 +216,6 @@ func _move(d: int) -> void:   # 已装页左右: 相邻交换加载顺序 (仅�
 
 
 func _uninstall(row: Dictionary) -> void:
-	if bool(row["builtin"]):   # 文件在安装包里, 删不掉; 说明栏解释
-		return
 	var ok := await _ask(UiStrings.t("modpanel.confirm.uninstall") % String(row["name"]), false)
 	if not ok:
 		return
@@ -404,10 +376,6 @@ func _update() -> void:
 			"pack":
 				_rows[s].text = _fit_label(String(row["name"]), row_w)
 				_values[s].text = UiStrings.t("modpanel.row.on" if bool(row["enabled"]) else "modpanel.row.off")
-				if bool(row["main"]):
-					c = c.darkened(0.45)
-					_rows[s].color = c
-					_values[s].color = c
 			"import_local":
 				_rows[s].text = UiStrings.t("modpanel.import")
 				_values[s].text = ""
@@ -432,19 +400,11 @@ func _row_desc(e: Dictionary) -> String:
 			return "\n".join(out)
 		"pack":
 			var r: Dictionary = e["row"]
-			var tags: Array = []
-			if bool(r["main"]):
-				tags.append(UiStrings.t("modpanel.tag.main"))
-			if bool(r["builtin"]):
-				tags.append(UiStrings.t("modpanel.tag.builtin"))
-			elif bool(r["shadowed"]):
-				tags.append(UiStrings.t("modpanel.tag.shadowed"))
-			else:
-				tags.append(UiStrings.t("modpanel.tag.manual"))
 			var head := String(r["name"])
 			if String(r["version"]) != "":
 				head += "  " + String(r["version"])
-			return head + "\n" + " ".join(tags)
+			var tag := "modpanel.tag.shadowed" if bool(r["shadowed"]) else "modpanel.tag.manual"
+			return head + "\n" + UiStrings.t(tag)
 		"import_local":
 			return UiStrings.t("modpanel.import.hint")
 	return ""
